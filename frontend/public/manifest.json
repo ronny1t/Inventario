@@ -1,0 +1,17 @@
+{
+  "name": "Inventario - Sistema de Gestión",
+  "short_name": "Inventario",
+  "description": "Sistema de gestión de inventario offline-first para emprendimientos",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1a1a2e",
+  "theme_color": "#e94560",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
