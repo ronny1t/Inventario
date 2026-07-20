@@ -2,279 +2,106 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { FiSave, FiLock, FiUser, FiMail, FiPhone, FiMapPin, FiHome } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
+import { getTheme } from '../theme';
 
 export default function Profile() {
+  const { mode } = useTheme();
+  const theme = getTheme(mode);
+  const { colors, radius, font, glass } = theme;
+  const s = {
+  title: { margin: '0 0 1.5rem', fontSize: '1.5rem', fontWeight: 700, color: colors.text },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.5rem' },
+  cardTitle: { margin: '0 0 1rem', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: 8, color: colors.text, fontWeight: 600 },
+  label: { display: 'flex', alignItems: 'center', gap: 4, marginBottom: '0.25rem', fontSize: '0.78rem', color: colors.textSecondary, fontWeight: 600 },
+};
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [businessForm, setBusinessForm] = useState({ 
-    name: '', 
-    address: '', 
-    phone: '', 
-    email: '' 
-  });
-  const [passwordForm, setPasswordForm] = useState({ 
-    currentPassword: '', 
-    newPassword: '' 
-  });
+  const [businessForm, setBusinessForm] = useState({ name: '', address: '', phone: '', email: '' });
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '' });
   const [loading, setLoading] = useState(false);
   const [businessError, setBusinessError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [businessSuccess, setBusinessSuccess] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
 
+  const isAdmin = user?.role === 'admin';
+
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
-    loadBusinessData();
+    if (isAdmin) loadBusinessData();
   }, [user]);
 
   const loadBusinessData = async () => {
-    try {
-      const { data } = await api.get('/business');
-      setBusinessForm(data);
-    } catch (err) {
-      console.error(err);
-      setBusinessError('Error al cargar los datos del negocio');
-    }
-  };
-
-  const handleBusinessChange = (e) => {
-    setBusinessForm({ ...businessForm, [e.target.name]: e.target.value });
-    setBusinessError('');
-    setBusinessSuccess('');
-  };
-
-  const handlePasswordChange = (e) => {
-    setPasswordForm({ ...passwordForm, [e.target.name]: e.target.value });
-    setPasswordError('');
-    setPasswordSuccess('');
+    try { const { data } = await api.get('/business'); setBusinessForm(data); }
+    catch { setBusinessError('Error al cargar datos del negocio'); }
   };
 
   const handleBusinessSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await api.put('/business', businessForm);
-      setBusinessSuccess('Datos del negocio actualizados correctamente');
-      setBusinessError('');
-    } catch (err) {
-      console.error(err);
-      setBusinessError('Error al actualizar los datos del negocio');
-      setBusinessSuccess('');
-    } finally {
-      setLoading(false);
-    }
+    e.preventDefault(); setLoading(true);
+    try { await api.put('/business', businessForm); setBusinessSuccess('Datos actualizados'); setBusinessError(''); }
+    catch { setBusinessError('Error al actualizar'); setBusinessSuccess(''); }
+    finally { setLoading(false); }
   };
 
   const handlePasswordSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
+    e.preventDefault(); setLoading(true);
     try {
       await api.put('/auth/change-password', passwordForm);
-      setPasswordSuccess('Contraseña cambiada correctamente');
-      setPasswordError('');
+      setPasswordSuccess('Contraseña cambiada'); setPasswordError('');
       setPasswordForm({ currentPassword: '', newPassword: '' });
     } catch (err) {
-      console.error(err);
-      if (err.response && err.response.data && err.response.data.message) {
-        setPasswordError(err.response.data.message);
-      } else {
-        setPasswordError('Error al cambiar la contraseña');
-      }
+      setPasswordError(err.response?.data?.message || 'Error al cambiar contraseña');
       setPasswordSuccess('');
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   if (!user) return null;
 
+  const msgError = { ...glass.badge, ...glass.badgeError };
+  const msgSuccess = { ...glass.badge, ...glass.badgeSuccess };
+
   return (
-    <div style={styles.container}>
-      <h1>Perfil del Negocio</h1>
-      
-      <div style={styles.formsContainer}>
-        {/* Business Information Form */}
-        <div style={styles.formCard}>
-          <h2>Información del Negocio</h2>
-          {businessError && <div style={styles.error}>{businessError}</div>}
-          {businessSuccess && <div style={styles.success}>{businessSuccess}</div>}
-          <form onSubmit={handleBusinessSubmit} style={styles.form}>
-            <div style={styles.formGroup}>
-              <label>Nombre del Negocio:</label>
-              <input 
-                type="text" 
-                name="name" 
-                value={businessForm.name} 
-                onChange={handleBusinessChange}
-                required
-                style={styles.input}
-              />
-            </div>
-            
-            <div style={styles.formGroup}>
-              <label>Dirección:</label>
-              <input 
-                type="text" 
-                name="address" 
-                value={businessForm.address} 
-                onChange={handleBusinessChange}
-                style={styles.input}
-              />
-            </div>
-            
-            <div style={styles.formGroup}>
-              <label>Teléfono:</label>
-              <input 
-                type="tel" 
-                name="phone" 
-                value={businessForm.phone} 
-                onChange={handleBusinessChange}
-                style={styles.input}
-              />
-            </div>
-            
-            <div style={styles.formGroup}>
-              <label>Correo Electrónico:</label>
-              <input 
-                type="email" 
-                name="email" 
-                value={businessForm.email} 
-                onChange={handleBusinessChange}
-                required
-                style={styles.input}
-              />
-            </div>
-            
-            <button type="submit" disabled={loading} style={loading ? styles.buttonDisabled : styles.button}>
-              {loading ? 'Actualizando...' : 'Actualizar Información'}
-            </button>
-          </form>
-        </div>
-        
-        {/* Password Change Form */}
-        <div style={styles.formCard}>
-          <h2>Cambiar Contraseña</h2>
-          {passwordError && <div style={styles.error}>{passwordError}</div>}
-          {passwordSuccess && <div style={styles.success}>{passwordSuccess}</div>}
-          <form onSubmit={handlePasswordSubmit} style={styles.form}>
-            <div style={styles.formGroup}>
-              <label>Contraseña Actual:</label>
-              <input 
-                type="password" 
-                name="currentPassword" 
-                value={passwordForm.currentPassword} 
-                onChange={handlePasswordChange}
-                required
-                style={styles.input}
-              />
-            </div>
-            
-            <div style={styles.formGroup}>
-              <label>Nueva Contraseña:</label>
-              <input 
-                type="password" 
-                name="newPassword" 
-                value={passwordForm.newPassword} 
-                onChange={handlePasswordChange}
-                required
-                minLength={6}
-                style={styles.input}
-              />
-            </div>
-            
-            <button type="submit" disabled={loading} style={loading ? styles.buttonDisabled : styles.button}>
-              {loading ? 'Cambiando...' : 'Cambiar Contraseña'}
-            </button>
+    <div>
+      <h1 style={s.title}>Perfil</h1>
+
+      <div style={s.grid}>
+        {isAdmin && (
+          <div style={glass.card}>
+            <h2 style={s.cardTitle}><FiHome size={16} /> Información del Negocio</h2>
+            {businessError && <div style={msgError}>{businessError}</div>}
+            {businessSuccess && <div style={msgSuccess}>{businessSuccess}</div>}
+            <form onSubmit={handleBusinessSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+              <div><label style={s.label}><FiHome size={13} /> Nombre</label><input value={businessForm.name} onChange={e => setBusinessForm({...businessForm, name: e.target.value})} required style={glass.input} /></div>
+              <div><label style={s.label}><FiMapPin size={13} /> Dirección</label><input value={businessForm.address} onChange={e => setBusinessForm({...businessForm, address: e.target.value})} style={glass.input} /></div>
+              <div><label style={s.label}><FiPhone size={13} /> Teléfono</label><input value={businessForm.phone} onChange={e => setBusinessForm({...businessForm, phone: e.target.value})} style={glass.input} /></div>
+              <div><label style={s.label}><FiMail size={13} /> Email</label><input type="email" value={businessForm.email} onChange={e => setBusinessForm({...businessForm, email: e.target.value})} required style={glass.input} /></div>
+              <button type="submit" disabled={loading} style={loading ? glass.btnSecondary : glass.btnPrimary}><FiSave size={15} /> Guardar</button>
+            </form>
+          </div>
+        )}
+
+        <div style={glass.card}>
+          <h2 style={s.cardTitle}><FiLock size={16} /> Cambiar Contraseña</h2>
+          {passwordError && <div style={msgError}>{passwordError}</div>}
+          {passwordSuccess && <div style={msgSuccess}>{passwordSuccess}</div>}
+          <form onSubmit={handlePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <div><label style={s.label}><FiLock size={13} /> Actual</label><input type="password" value={passwordForm.currentPassword} onChange={e => setPasswordForm({...passwordForm, currentPassword: e.target.value})} required style={glass.input} /></div>
+            <div><label style={s.label}><FiLock size={13} /> Nueva</label><input type="password" value={passwordForm.newPassword} onChange={e => setPasswordForm({...passwordForm, newPassword: e.target.value})} required minLength={6} style={glass.input} /></div>
+            <button type="submit" disabled={loading} style={loading ? glass.btnSecondary : glass.btnPrimary}><FiSave size={15} /> Cambiar</button>
           </form>
         </div>
       </div>
-      
-      {/* Account Info */}
-      <div style={styles.infoCard}>
-        <h2>Información de la Cuenta</h2>
-        <p><strong>Nombre:</strong> {user?.name || 'N/A'}</p>
-        <p><strong>Correo:</strong> {user?.email || 'N/A'}</p>
-        <p><strong>Rol:</strong> {user?.role || 'N/A'}</p>
-        <p><strong>Negocio Asociado:</strong> {user?.business ? user.business.name : 'Ninguno'}</p>
-        {/* In a real app, you would show the creation date from the user object */}
-        <p><strong>Fecha de Registro:</strong> {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</p>
+
+      <div style={{ ...glass.card, marginTop: '1.5rem' }}>
+        <h2 style={s.cardTitle}><FiUser size={16} /> Cuenta</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.5rem', fontSize: font.sizeSm, color: colors.textSecondary }}>
+          <div><strong style={{ color: colors.text }}>Nombre:</strong> {user?.name || 'N/A'}</div>
+          <div><strong style={{ color: colors.text }}>Email:</strong> {user?.email || 'N/A'}</div>
+          <div><strong style={{ color: colors.text }}>Rol:</strong> <span style={{ textTransform: 'capitalize' }}>{user?.role === 'admin' ? 'Administrador' : 'Empleado'}</span></div>
+        </div>
       </div>
     </div>
   );
 }
-
-const styles = {
-  container: { padding: '2rem', maxWidth: 1000, margin: '0 auto' },
-  formsContainer: { 
-    display: 'grid', 
-    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', 
-    gap: '2rem',
-    marginBottom: '2rem' 
-  },
-  formCard: { 
-    background: '#fff', 
-    borderRadius: '8px', 
-    padding: '1.5rem', 
-    boxShadow: '0 2px 8px rgba(0,0,0,0.1)' 
-  },
-  infoCard: {
-    background: '#fff', 
-    borderRadius: '8px', 
-    padding: '1.5rem', 
-    boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
-  },
-  form: { 
-    display: 'flex', 
-    flexDirection: 'column' 
-  },
-  formGroup: { 
-    marginBottom: '1rem' 
-  },
-  label: { 
-    display: 'block', 
-    marginBottom: '0.3rem', 
-    fontWeight: 'bold' 
-  },
-  input: { 
-    padding: '0.5rem', 
-    border: '1px solid #ccc', 
-    borderRadius: '4px', 
-    fontSize: '0.9rem' 
-  },
-  button: { 
-    padding: '0.5rem 1rem', 
-    background: '#1a1a2e', 
-    color: '#fff', 
-    border: 'none', 
-    borderRadius: '4px', 
-    cursor: 'pointer',
-    fontSize: '1rem',
-    marginTop: '1rem'
-  },
-  buttonDisabled: {
-    padding: '0.5rem 1rem',
-    background: '#ccc',
-    color: '#666',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'not-allowed',
-    fontSize: '1rem',
-    marginTop: '1rem'
-  },
-  success: {
-    backgroundColor: '#d4edda',
-    border: '1px solid #c3e6cb',
-    color: '#155724',
-    padding: '0.75rem',
-    borderRadius: '4px',
-    marginBottom: '1rem'
-  },
-  error: {
-    backgroundColor: '#f8d7da',
-    border: '1px solid #f5c6cb',
-    color: '#721c24',
-    padding: '0.75rem',
-    borderRadius: '4px',
-    marginBottom: '1rem'
-  }
-};

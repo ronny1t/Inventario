@@ -2,14 +2,28 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { FiPlus, FiX, FiSave, FiFilter, FiArrowUp, FiArrowDown } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
+import { getTheme } from '../theme';
 
 export default function Movements() {
+  const { mode } = useTheme();
+  const theme = getTheme(mode);
+  const { colors, radius, font, glass, isDark } = theme;
+  const s = {
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' },
+  title: { margin: 0, fontSize: '1.5rem', fontWeight: 700, color: colors.text },
+  addBtn: { width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', background: colors.accent, color: '#fff', border: 'none', borderRadius: radius.md, cursor: 'pointer' },
+  filters: { display: 'flex', gap: '0.6rem', marginBottom: '1.5rem', flexWrap: 'wrap', alignItems: 'center', padding: '0.65rem 1rem', borderRadius: radius.md, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)', backdropFilter: 'blur(12px)' },
+  select: { padding: '0.4rem 0.6rem', border: '1px solid rgba(255,255,255,0.12)', borderRadius: radius.sm, fontSize: '0.78rem', outline: 'none', background: colors.superficie2, color: colors.text },
+  label: { display: 'block', marginBottom: '0.25rem', fontSize: '0.78rem', fontWeight: 600, color: colors.textSecondary },
+  fieldError: { color: colors.error, fontSize: '0.7rem', marginTop: 2, display: 'block' },
+};
   const { user } = useAuth();
   const navigate = useNavigate();
   const [movements, setMovements] = useState([]);
   const [products, setProducts] = useState([]);
   const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState(null); // Not used for movements, but keeping for pattern
   const [form, setForm] = useState({ productoId: '', tipo: 'entrada', cantidad: '', nota: '' });
   const [filters, setFilters] = useState({ productoId: '', tipo: '' });
   const [errors, setErrors] = useState({});
@@ -18,263 +32,152 @@ export default function Movements() {
 
   useEffect(() => {
     if (!user) { navigate('/login'); return; }
-    fetchProducts();
-    fetchMovements();
+    fetchProducts(); fetchMovements(filters);
   }, [user]);
 
   const fetchProducts = async () => {
+    try { const { data } = await api.get('/products'); setProducts(data); }
+    catch (err) { console.error(err); }
+  };
+
+  const fetchMovements = async (params) => {
     try {
-      const { data } = await api.get('/products');
-      setProducts(data);
-    } catch (err) {
-      console.error(err);
-      // Don't set submitError here as it's just fetching data
-    }
+      const f = params || filters;
+      const q = new URLSearchParams();
+      if (f.productoId) q.append('productoId', f.productoId);
+      if (f.tipo) q.append('tipo', f.tipo);
+      const url = `/movements?${q.toString()}`;
+      console.log('GET', url, 'filters:', JSON.stringify(f));
+      const { data } = await api.get(url);
+      console.log('movements received:', data?.length);
+      setMovements(data || []);
+    } catch (err) { console.error('fetchMovements error:', err); }
   };
 
-  const fetchMovements = async () => {
-    try {
-      const queryParams = new URLSearchParams();
-      if (filters.productoId) queryParams.append('productoId', filters.productoId);
-      if (filters.tipo) queryParams.append('tipo', filters.tipo);
-      
-      const { data } = await api.get(`/movements?${queryParams.toString()}`);
-      setMovements(data);
-    } catch (err) {
-      console.error(err);
-      // Don't set submitError here as it's just fetching data
-    }
-  };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm({ ...form, [name]: value });
-    
-    // Clear error for this field when user starts typing
-    if (errors[name]) {
-      setErrors({ ...errors, [name]: '' });
-    }
-  };
-
-  const handleFilterChange = (e) => {
-    setFilters({ ...filters, [e.target.name]: e.target.value });
-  };
+  const handleChange = (e) => { const { name, value } = e.target; setForm({ ...form, [name]: value }); if (errors[name]) setErrors({ ...errors, [name]: '' }); };
+  const handleFilterChange = (e) => { setFilters({ ...filters, [e.target.name]: e.target.value }); };
 
   const validateForm = () => {
-    const newErrors = {};
-    const { productoId, tipo, cantidad } = form;
-    
-    // Validate productoId is selected
-    if (!productoId) {
-      newErrors.productoId = 'Debe seleccionar un producto';
-    }
-    
-    // Validate cantidad is not negative
-    if (cantidad !== '' && parseFloat(cantidad) < 0) {
-      newErrors.cantidad = 'La cantidad no puede ser negativa';
-    }
-    
-    return newErrors;
+    const e = {};
+    if (!form.productoId) e.productoId = 'Seleccione un producto';
+    if (form.cantidad !== '' && parseFloat(form.cantidad) < 0) e.cantidad = 'No puede ser negativa';
+    return e;
   };
 
-  const resetForm = () => {
-    setForm({ productoId: '', tipo: 'entrada', cantidad: '', nota: '' });
-    setEditing(null);
-    setShowForm(false);
-    setErrors({});
-    setSubmitError('');
-    setSubmitSuccess('');
-  };
+  const resetForm = () => { setForm({ productoId: '', tipo: 'entrada', cantidad: '', nota: '' }); setShowForm(false); setErrors({}); };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    // Run client-side validation
-    const validationErrors = validateForm();
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
-    
+    const v = validateForm();
+    if (Object.keys(v).length > 0) { setErrors(v); return; }
     try {
-      await api.post('/movements', form);
-      setSubmitSuccess('Movimiento registrado correctamente');
+      const payload = { ...form, cantidad: Number(form.cantidad) };
+      console.log('POST /movements', JSON.stringify(payload));
+      await api.post('/movements', payload);
+      setSubmitSuccess('Movimiento registrado');
       setSubmitError('');
       resetForm();
-      fetchMovements();
+      fetchMovements({ ...filters });
     } catch (err) {
-      console.error(err);
-      // Handle backend validation errors
-      if (err.response && err.response.data) {
-        // Assuming backend returns { message: 'Error message' } or { errors: { field: 'message' } }
-        if (err.response.data.message) {
-          setSubmitError(err.response.data.message);
-        } else if (err.response.data.errors) {
-          // Convert backend errors to our format
-          const backendErrors = {};
-          for (const [key, value] of Object.entries(err.response.data.errors)) {
-            backendErrors[key] = Array.isArray(value) ? value[0] : value;
-          }
-          setErrors(backendErrors);
-          setSubmitError('Por favor corrija los errores en el formulario');
-        } else {
-          setSubmitError('Error al registrar el movimiento');
-        }
-      } else {
-        setSubmitError('Error de conexión con el servidor');
-      }
+      console.error('POST error:', err);
+      setSubmitError(err.response?.data?.message || 'Error al registrar');
       setSubmitSuccess('');
     }
   };
 
+  useEffect(() => {
+    if (!submitSuccess && !submitError) return;
+    const t = setTimeout(() => { setSubmitSuccess(''); setSubmitError(''); }, 4000);
+    return () => clearTimeout(t);
+  }, [submitSuccess, submitError]);
+
+  const badgeStyle = (t) => ({
+    display: 'inline-flex', alignItems: 'center', gap: 4,
+    padding: '2px 8px', borderRadius: radius.sm, fontSize: '0.7rem', fontWeight: 600,
+    backgroundColor: t === 'entrada' ? colors.exitoLight : t === 'salida' ? colors.errorLight : colors.infoLight,
+    color: t === 'entrada' ? colors.exito : t === 'salida' ? colors.error : colors.info,
+  });
+
+  useEffect(() => { fetchMovements(filters); }, [filters]);
+
   return (
-    <div style={styles.container}>
-      <div style={styles.header}>
-        <h1>Movimientos de Inventario</h1>
-        <button onClick={() => { resetForm(); setShowForm(!showForm); }} style={styles.addBtn}>
-          {showForm ? 'Cancelar' : 'Registrar Movimiento'}
+    <div>
+      <style>{`select option { background: ${isDark ? '#1e2535' : '#fff'} !important; color: ${isDark ? '#f1f5f9' : '#0f172a'} !important; }`}</style>
+      <div style={s.header}>
+        <h1 style={s.title}>Movimientos</h1>
+        <button onClick={() => { resetForm(); setShowForm(!showForm); }} style={s.addBtn} title={showForm ? 'Cancelar' : 'Nuevo Movimiento'}>
+          {showForm ? <FiX size={16} /> : <FiPlus size={16} />}
         </button>
       </div>
 
-      {/* Error messages */}
-      {submitError && <div style={styles.error}>{submitError}</div>}
-      {submitSuccess && <div style={styles.success}>{submitSuccess}</div>}
+      {submitError && <div style={{ ...glass.badge, ...glass.badgeError }}>{submitError}</div>}
+      {submitSuccess && <div style={{ ...glass.badge, ...glass.badgeSuccess }}>{submitSuccess}</div>}
 
-      {/* Filtros */}
-      <div style={styles.filters}>
-        <select name="productoId" value={filters.productoId} onChange={handleFilterChange} style={styles.select}>
-          <option value="">Todos los productos</option>
-          {products.map(p => (
-            <option key={p._id} value={p._id}>{p.name} ({p.codigoSKU})</option>
-          ))}
+      <div style={s.filters}>
+        <FiFilter size={13} color={colors.textMuted} />
+        <select name="productoId" value={filters.productoId} onChange={handleFilterChange} style={{ ...s.select, color: colors.text, background: colors.superficie2 }}>
+          <option value="" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? 'rgba(241,245,249,0.45)' : 'rgba(15,23,42,0.45)' }}>Todos los productos</option>
+          {products.map(p => <option key={p._id} value={p._id} style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>{p.name}</option>)}
         </select>
-        <select name="tipo" value={filters.tipo} onChange={handleFilterChange} style={styles.select}>
-          <option value="">Todos los tipos</option>
-          <option value="entrada">Entrada</option>
-          <option value="salida">Salida</option>
-          <option value="ajuste">Ajuste</option>
+        <select name="tipo" value={filters.tipo} onChange={handleFilterChange} style={{ ...s.select, color: colors.text, background: colors.superficie2 }}>
+          <option value="" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? 'rgba(241,245,249,0.45)' : 'rgba(15,23,42,0.45)' }}>Todos los tipos</option>
+          <option value="entrada" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>Entrada</option>
+          <option value="salida" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>Salida</option>
+          <option value="ajuste" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>Ajuste</option>
         </select>
       </div>
 
       {showForm && (
-        <form onSubmit={handleSubmit} style={styles.form}>
-          <h3>Registrar Nuevo Movimiento</h3>
-          
-          <select 
-            name="productoId" 
-            value={form.productoId} 
-            onChange={handleChange} 
-            required 
-            style={styles.input}
-          >
-            <option value="">Seleccione un producto</option>
-            {products.map(p => (
-              <option key={p._id} value={p._id}>{p.name} ({p.codigoSKU})</option>
-            ))}
-          </select>
-          {errors.productoId && <div style={styles.fieldError}>{errors.productoId}</div>}
-          
-          <select 
-            name="tipo" 
-            value={form.tipo} 
-            onChange={handleChange} 
-            required 
-            style={styles.input}
-          >
-            <option value="entrada">Entrada</option>
-            <option value="salida">Salida</option>
-            <option value="ajuste">Ajuste</option>
-          </select>
-          {errors.tipo && <div style={styles.fieldError}>{errors.tipo}</div>}
-          
-          <input 
-            name="cantidad" 
-            type="number" 
-            placeholder="Cantidad *" 
-            value={form.cantidad} 
-            onChange={handleChange} 
-            required 
-            style={styles.input} 
-          />
-          {errors.cantidad && <div style={styles.fieldError}>{errors.cantidad}</div>}
-          
-          <input 
-            name="nota" 
-            placeholder="Nota (opcional)" 
-            value={form.nota} 
-            onChange={handleChange} 
-            style={styles.input} 
-          />
-          {errors.nota && <div style={styles.fieldError}>{errors.nota}</div>}
-          
-          <button type="submit" style={styles.btn}>Registrar Movimiento</button>
+        <form onSubmit={handleSubmit} style={glass.card}>
+          <h3 style={{ margin: '0 0 0.75rem', fontSize: font.sizeLg, fontWeight: 600, color: colors.text }}>Nuevo Movimiento</h3>
+          <div><label style={s.label}>Producto *</label>
+            <select name="productoId" value={form.productoId} onChange={handleChange} required style={{ ...glass.input, color: colors.text, background: colors.superficie2 }}>
+              <option value="" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? 'rgba(241,245,249,0.45)' : 'rgba(15,23,42,0.45)' }}>Seleccionar</option>
+              {products.map(p => <option key={p._id} value={p._id} style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>{p.name} ({p.codigoSKU})</option>)}
+            </select>
+            {errors.productoId && <span style={s.fieldError}>{errors.productoId}</span>}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+            <div><label style={s.label}>Tipo</label>
+              <select name="tipo" value={form.tipo} onChange={handleChange} required style={{ ...glass.input, color: colors.text, background: colors.superficie2 }}>
+                <option value="entrada" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>Entrada</option>
+                <option value="salida" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>Salida</option>
+                <option value="ajuste" style={{ background: isDark ? '#1e2535' : '#fff', color: isDark ? '#f1f5f9' : '#0f172a' }}>Ajuste</option>
+              </select>
+            </div>
+            <div><label style={s.label}>Cantidad *</label>
+              <input name="cantidad" type="number" value={form.cantidad} onChange={handleChange} required style={glass.input} />
+              {errors.cantidad && <span style={s.fieldError}>{errors.cantidad}</span>}
+            </div>
+          </div>
+          <div><label style={s.label}>Nota</label><input name="nota" value={form.nota} onChange={handleChange} style={glass.input} /></div>
+          <button type="submit" style={glass.btnPrimary}><FiSave size={15} /> Registrar</button>
         </form>
       )}
 
-      <table style={styles.table}>
-        <thead>
-          <tr>
-            <th>Producto</th>
-            <th>Tipo</th>
-            <th>Cantidad</th>
-            <th>Nota</th>
-            <th>Fecha</th>
-          </tr>
-        </thead>
-        <tbody>
-          {movements.map((m) => (
-            <tr key={m._id}>
-              <td>{m.productoId?.name || 'Producto eliminado'}</td>
-              <td>
-                <span style={{ 
-                  backgroundColor: m.tipo === 'entrada' ? '#d4edda' : m.tipo === 'salida' ? '#f8d7da' : '#fff3cd',
-                  color: m.tipo === 'entrada' ? '#155724' : m.tipo === 'salida' ? '#721c24' : '#856404',
-                  padding: '2px 6px',
-                  borderRadius: '3px',
-                  textTransform: 'capitalize'
-                }}>
-                  {m.tipo}
-                </span>
-              </td>
-              <td style={{ 
-                color: m.tipo === 'entrada' ? '#28a745' : m.tipo === 'salida' ? '#dc3545' : 'inherit',
-                fontWeight: 'bold'
-              }}>{m.cantidad}</td>
-              <td>{m.nota || '-'}</td>
-              <td>{new Date(m.fecha).toLocaleString()}</td>
-            </tr>
-          ))}
-          {movements.length === 0 && (
-            <tr><td colSpan={5} style={{ textAlign: 'center', padding: '1rem' }}>No hay movimientos registrados</td></tr>
-          )}
-        </tbody>
-      </table>
+      <div style={glass.tableWrap}>
+        <table style={glass.table}>
+          <thead><tr>
+            <th style={glass.th}>Producto</th>
+            <th style={glass.th}>Tipo</th>
+            <th style={glass.th}>Cantidad</th>
+            <th style={glass.th}>Nota</th>
+            <th style={glass.th}>Fecha</th>
+          </tr></thead>
+          <tbody>
+            {movements.map(m => (
+              <tr key={m._id} style={glass.tr}>
+                <td style={glass.td}><span style={{ fontWeight: 600 }}>{m.productoId?.name || 'Producto eliminado'}</span></td>
+                <td style={glass.td}><span style={badgeStyle(m.tipo)}>{m.tipo === 'entrada' ? <FiArrowUp size={11} /> : m.tipo === 'salida' ? <FiArrowDown size={11} /> : null} {m.tipo}</span></td>
+                <td style={{ ...glass.td, fontWeight: 700, color: m.tipo === 'entrada' ? colors.exito : m.tipo === 'salida' ? colors.error : colors.info }}>{m.cantidad}</td>
+                <td style={glass.td}>{m.nota || '—'}</td>
+                <td style={{ ...glass.td, color: colors.textMuted, fontSize: '0.78rem' }}>{new Date(m.fecha).toLocaleString()}</td>
+              </tr>
+            ))}
+            {movements.length === 0 && <tr><td colSpan={5} style={{ textAlign: 'center', padding: '2rem', color: colors.textMuted }}>No hay movimientos</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
-
-const styles = {
-  container: { padding: '2rem', maxWidth: 1000, margin: '0 auto' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' },
-  error: { backgroundColor: '#f8d7da', border: '1px solid #f5c6cb', color: '#721c24', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem' },
-  success: { backgroundColor: '#d4edda', border: '1px solid #c3e6cb', color: '#155724', padding: '0.75rem', borderRadius: '4px', marginBottom: '1rem' },
-  fieldError: { color: '#e94560', fontSize: '0.85rem', marginTop: '0.2rem' },
-  filters: { 
-    display: 'flex', 
-    gap: '1rem', 
-    marginBottom: '1.5rem', 
-    flexWrap: 'wrap' 
-  },
-  select: { 
-    padding: '0.5rem', 
-    border: '1px solid #ccc', 
-    borderRadius: 4, 
-    fontSize: '0.9rem',
-    minWidth: '150px'
-  },
-  addBtn: { padding: '0.5rem 1rem', background: '#1a1a2e', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' },
-  form: { background: '#fff', padding: '1.5rem', borderRadius: 8, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', marginBottom: '1.5rem', display: 'flex', flexDirection: 'column' },
-  input: { marginBottom: '0.8rem', padding: '0.5rem', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.9rem' },
-  btn: { padding: '0.5rem', background: '#1a1a2e', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer' },
-  table: { width: '100%', borderCollapse: 'collapse', background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.1)', borderRadius: 8, overflow: 'hidden' },
-};

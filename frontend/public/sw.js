@@ -19,14 +19,19 @@ self.addEventListener('activate', (event) => {
       keys.filter(k => k !== CACHE && k !== API_CACHE).map(k => caches.delete(k))
     ))
   );
+  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // API calls - network first, cache fallback
+  // API calls - solo cachea GET, deja pasar POST/PUT/DELETE sin cachear
   if (url.pathname.startsWith('/api/')) {
+    if (request.method !== 'GET') {
+      event.respondWith(fetch(request));
+      return;
+    }
     event.respondWith(
       fetch(request)
         .then(response => {

@@ -49,6 +49,14 @@ const productSchema = new mongoose.Schema({
     type: String,
     trim: true,
   },
+  imagen: {
+    type: String,
+    default: '',
+  },
+  imagenPublicId: {
+    type: String,
+    default: '',
+  },
   business: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Business',
@@ -63,7 +71,6 @@ const productSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-// Index for unique SKU per business
 productSchema.index({ codigoSKU: 1, business: 1 }, { unique: true });
 
 export default mongoose.model('Product', productSchema);

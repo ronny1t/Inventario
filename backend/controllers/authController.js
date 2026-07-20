@@ -37,9 +37,9 @@ export const login = async (req, res) => {
       return res.status(401).json({ message: 'Email o contraseña incorrectos' });
     }
 
-    // Migrar usuarios existentes a admin
-    if (user.role !== 'admin') {
-      user.role = 'admin';
+    // Migrar usuarios legacy con role 'user' a 'employee'
+    if (user.role === 'user') {
+      user.role = 'employee';
       await user.save();
     }
 

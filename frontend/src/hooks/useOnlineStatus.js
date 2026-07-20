@@ -10,15 +10,40 @@ const getAuthHeaders = () => {
   }
 };
 
+const mapQueueItem = (item) => {
+  const typeMap = {
+    CREATE_PRODUCT: { type: 'product', verb: 'agregado' },
+    UPDATE_PRODUCT: { type: 'product', verb: 'actualizado' },
+    DELETE_PRODUCT: { type: 'product', verb: 'eliminado' },
+    CREATE_MOVEMENT: { type: 'movement', verb: 'registrado' },
+    CREATE_SALE: { type: 'sale', verb: 'registrada' },
+    CREATE_CATEGORY: { type: 'category', verb: 'agregada' },
+    CREATE_SUPPLIER: { type: 'supplier', verb: 'agregado' },
+    UPDATE_CATEGORY: { type: 'category', verb: 'actualizada' },
+    UPDATE_SUPPLIER: { type: 'supplier', verb: 'actualizado' },
+    DELETE_CATEGORY: { type: 'category', verb: 'eliminada' },
+    DELETE_SUPPLIER: { type: 'supplier', verb: 'eliminado' },
+  };
+  const info = typeMap[item.type] || { type: 'action', verb: 'realizada' };
+  const data = item.data || {};
+  const labels = { product: 'Producto', movement: 'Movimiento', sale: 'Venta', category: 'Categoría', supplier: 'Proveedor', action: 'Acción' };
+  const name = data.name || (data.producto || (data.cliente || (data.tipo || '')));
+  const desc = name ? `${labels[info.type] || 'Acción'} ${info.verb}: ${name}` : `${labels[info.type] || 'Acción'} ${info.verb}`;
+  return { type: info.type, description: desc, timestamp: item.timestamp };
+};
+
 const useOnlineStatus = () => {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [syncPending, setSyncPending] = useState(0);
+  const [pendingActions, setPendingActions] = useState([]);
   const [syncing, setSyncing] = useState(false);
 
   const countPending = useCallback(async () => {
     try {
       const queue = await getSyncQueue();
-      setSyncPending(queue.filter(i => i.status === 'pending').length);
+      const pending = queue.filter(i => i.status === 'pending');
+      setSyncPending(pending.length);
+      setPendingActions(pending.map(mapQueueItem));
     } catch {
       // ignore
     }
@@ -62,17 +87,20 @@ const useOnlineStatus = () => {
     };
     const handleOffline = () => setIsOnline(false);
 
+    const handleQueueChange = () => countPending();
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('syncQueueChanged', handleQueueChange);
     countPending();
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('syncQueueChanged', handleQueueChange);
     };
   }, [countPending, syncAll]);
 
-  return { isOnline, syncPending, syncing, syncAll, countPending };
+  return { isOnline, syncPending, pendingActions, syncing, syncAll, countPending };
 };
 
 export default useOnlineStatus;

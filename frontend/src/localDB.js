@@ -94,7 +94,9 @@ const addToSyncQueue = async (entry) => {
   const db = await openDB();
   const id = `sync_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
   const item = { _id: id, ...entry, status: 'pending', timestamp: new Date().toISOString(), retries: 0 };
-  return put(STORE_SYNC_QUEUE, item);
+  const result = await put(STORE_SYNC_QUEUE, item);
+  window.dispatchEvent(new CustomEvent('syncQueueChanged'));
+  return result;
 };
 
 const getSyncQueue = async () => {
